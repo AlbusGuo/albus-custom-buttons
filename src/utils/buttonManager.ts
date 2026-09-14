@@ -1,4 +1,4 @@
-import { App, ItemView, TFile, WorkspaceLeaf, normalizePath, setIcon } from 'obsidian';
+import { App, ItemView, TFile, WorkspaceLeaf, normalizePath, setIcon, setTooltip } from 'obsidian';
 import { ButtonGroupTrigger, CustomButton, ButtonItem, DividerItem } from '../types';
 import { PointerSortController, PointerSortItem } from './pointerSortController';
 import { MorphIconManager } from './morphIconManager';
@@ -246,6 +246,7 @@ export class ButtonManager {
 				'data-basic-vault-accessible-label': button.tooltip,
 			},
 		});
+		setTooltip(buttonEl, button.tooltip);
 		if (area === 'selection') {
 			buttonEl.addEventListener('pointerdown', (event) => event.preventDefault());
 		}
