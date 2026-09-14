@@ -149,8 +149,7 @@ body.crb-hide-default-actions .side-dock-actions {
   pointer-events: none;
 }
 
-.basic-vault-button-name-icon-stack {
-  position: relative;
+.basic-vault-button-name-icon-preview {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -158,41 +157,9 @@ body.crb-hide-default-actions .side-dock-actions {
   height: 18px;
 }
 
-.basic-vault-button-name-icon-layer {
-  position: absolute;
-  inset: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 1;
-}
-
-.basic-vault-button-name-icon-layer svg {
+.basic-vault-button-name-icon-preview svg {
   width: 16px;
   height: 16px;
-}
-
-.basic-vault-confirm-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.basic-vault-confirm-modal > .setting-item-heading {
-  padding: 0;
-  border: 0;
-}
-
-.basic-vault-confirm-modal-message {
-  margin: 0;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-.basic-vault-confirm-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .basic-vault-page-header-button {
@@ -215,33 +182,35 @@ body.crb-hide-default-actions .side-dock-actions {
 /* 分割线样式 */
 .custom-ribbon-divider {
   position: relative;
-  margin: 4px 0;
-  flex-shrink: 0;
-  width: 100%;
-  height: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 12px;
+  align-self: center;
+  width: 28px;
+  height: 12px;
+  margin: 0;
+  background-color: transparent;
 }
 
 .custom-ribbon-divider::before {
   content: '';
   position: absolute;
-  width: 100%;
+  top: 50%;
+  right: 5px;
+  left: 5px;
   height: 1px;
-  background-color: var(--divider-color);
-  opacity: 0.5;
+  background-color: var(--background-modifier-border);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.custom-ribbon-divider:hover::before {
-  opacity: 1;
-  background-color: var(--divider-color);
-}
-
-/* 分割线悬停样式 */
-.custom-ribbon-divider:hover {
+.custom-ribbon-divider:hover,
+.custom-ribbon-divider.is-pointer-dragging {
   background-color: var(--background-modifier-hover);
-  border-radius: 2px;
+  border-radius: var(--clickable-icon-radius);
+}
+
+.custom-ribbon-divider:hover::before,
+.custom-ribbon-divider.is-pointer-dragging::before {
+  background-color: var(--icon-color-hover);
 }
 
 /* Pointer Events 排序样式 */

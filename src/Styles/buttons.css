@@ -3,31 +3,33 @@
 /* 分割线样式 */
 .custom-ribbon-divider {
   position: relative;
-  margin: 4px 0;
-  flex-shrink: 0;
-  width: 100%;
-  height: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 12px;
+  align-self: center;
+  width: 28px;
+  height: 12px;
+  margin: 0;
+  background-color: transparent;
 }
 
 .custom-ribbon-divider::before {
   content: '';
   position: absolute;
-  width: 100%;
+  top: 50%;
+  right: 5px;
+  left: 5px;
   height: 1px;
-  background-color: var(--divider-color);
-  opacity: 0.5;
+  background-color: var(--background-modifier-border);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.custom-ribbon-divider:hover::before {
-  opacity: 1;
-  background-color: var(--divider-color);
-}
-
-/* 分割线悬停样式 */
-.custom-ribbon-divider:hover {
+.custom-ribbon-divider:hover,
+.custom-ribbon-divider.is-pointer-dragging {
   background-color: var(--background-modifier-hover);
-  border-radius: 2px;
+  border-radius: var(--clickable-icon-radius);
+}
+
+.custom-ribbon-divider:hover::before,
+.custom-ribbon-divider.is-pointer-dragging::before {
+  background-color: var(--icon-color-hover);
 }

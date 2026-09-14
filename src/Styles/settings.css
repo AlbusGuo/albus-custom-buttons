@@ -137,8 +137,7 @@
   pointer-events: none;
 }
 
-.basic-vault-button-name-icon-stack {
-  position: relative;
+.basic-vault-button-name-icon-preview {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -146,41 +145,9 @@
   height: 18px;
 }
 
-.basic-vault-button-name-icon-layer {
-  position: absolute;
-  inset: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 1;
-}
-
-.basic-vault-button-name-icon-layer svg {
+.basic-vault-button-name-icon-preview svg {
   width: 16px;
   height: 16px;
-}
-
-.basic-vault-confirm-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.basic-vault-confirm-modal > .setting-item-heading {
-  padding: 0;
-  border: 0;
-}
-
-.basic-vault-confirm-modal-message {
-  margin: 0;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-.basic-vault-confirm-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .basic-vault-page-header-button {

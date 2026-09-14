@@ -77,8 +77,8 @@ export class ButtonManager {
 		this.clearAllButtons();
 		this.initLeftRibbonItems(leftRibbonItems);
 		this.initCustomButtonItems(pageHeaderItems, 'page');
-		this.initToolbarButtonItems(noteToolbarItems, 'note');
-		this.initToolbarButtonItems(selectionToolbarItems, 'selection');
+		this.initCustomButtonItems(noteToolbarItems, 'note');
+		this.initCustomButtonItems(selectionToolbarItems, 'selection');
 		this.addPageHeaderButtons(pageHeaderItems);
 		if (hideBuiltInButtons) {
 			this.initBuiltInButtons();
@@ -116,10 +116,11 @@ export class ButtonManager {
 	}
 
 	private initCustomButtonItems(
-		buttonItems: CustomButton[],
+		buttonItems: ButtonItem[],
 		area: 'page' | 'note' | 'selection',
 	): void {
 		buttonItems.forEach((item, index) => {
+			if (item.type === 'divider') return;
 			this.createCustomButton(item, index, area);
 		});
 	}
@@ -131,15 +132,6 @@ export class ButtonManager {
 		this.createRibbonButton('vault', '切换库', 'vault', () => this.showVaultChooser());
 		this.createRibbonButton('help', '帮助', 'help', () => this.showHelp());
 		this.createRibbonButton('settings', '设置', 'settings', () => this.showSettings());
-	}
-
-	private initToolbarButtonItems(
-		buttonItems: ButtonItem[],
-		area: 'note' | 'selection',
-	): void {
-		buttonItems.forEach((item, index) => {
-			if (item.type !== 'divider') this.createCustomButton(item, index, area);
-		});
 	}
 
 	/**
@@ -190,9 +182,10 @@ export class ButtonManager {
 			return;
 		}
 
-		const dividerEl = document.createElement('div');
-		dividerEl.className = 'custom-ribbon-divider';
-		ribbonContainer.appendChild(dividerEl);
+		const dividerEl = ribbonContainer.createDiv({
+			cls: 'custom-ribbon-divider',
+			attr: { role: 'separator' },
+		});
 		this.ribbonMap.set(divider.id, dividerEl);
 	}
 

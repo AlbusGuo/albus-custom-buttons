@@ -1,17 +1,14 @@
-import { App, Plugin, PluginSettingTab, Setting, SettingGroup, setIcon, setTooltip } from 'obsidian';
+import { App, Plugin, PluginSettingTab, Setting, SettingGroup, setIcon } from 'obsidian';
 import { CustomButton, RibbonVaultButtonsSettings } from '../types';
 import { createButtonGroup, createCustomButton, createDivider } from '../settings';
 import { ButtonStudioModal } from '../modals/buttonStudioModal';
-import { ConfirmModal } from '../modals/confirmModal';
 import { getRegisteredCommands } from '../utils/commandRegistry';
 import { PointerSortController, PointerSortItem } from '../utils/pointerSortController';
 import { CustomIconsIntegration } from '../integrations/customIconsIntegration';
-import { MorphIconManager } from '../utils/morphIconManager';
 import { isButtonConfigurationComplete } from '../utils/buttonValidation';
 
 type SettingsTabKey = RibbonVaultButtonsSettings['settingsTab'];
 type ButtonArea = Exclude<SettingsTabKey, 'general'>;
-const ICON_PREVIEW_INTERVAL = 2000;
 
 interface RibbonVaultButtonsPlugin extends Plugin {
 	settings: RibbonVaultButtonsSettings;
@@ -29,8 +26,6 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	private sortController: PointerSortController | null = null;
 	private commandNameById = new Map<string, string>();
 	private readonly scrollTopByTab = new Map<SettingsTabKey, number>();
-	private readonly previewMorphManager: MorphIconManager;
-	private readonly previewCycleTimers = new Map<HTMLElement, { id: number; win: Window }>();
 	private renderedTab: SettingsTabKey | null = null;
 
 	icon: string = 'panel-left';
@@ -38,17 +33,12 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	constructor(app: App, plugin: RibbonVaultButtonsPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
-		this.previewMorphManager = new MorphIconManager(
-			(element, iconName) => this.plugin.customIconsIntegration.renderIcon(element, iconName),
-		);
 	}
 
 	display(): void {
 		const { containerEl } = this;
 		this.rememberScrollPosition();
 		this.destroySortController();
-		this.clearPreviewCycles();
-		this.previewMorphManager.clearElements();
 		containerEl.empty();
 		containerEl.addClass('basic-vault-settings-root');
 		this.commandNameById.clear();
@@ -77,15 +67,12 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	hide(): void {
 		this.rememberScrollPosition();
 		this.destroySortController();
-		this.clearPreviewCycles();
-		this.previewMorphManager.clearElements();
 		super.hide();
 	}
 
 	refreshIntegratedIconPreviews(): void {
-		this.previewMorphManager.invalidate();
 		const previewEls = this.containerEl.querySelectorAll<HTMLElement>(
-			'.basic-vault-button-name-icon-layer[data-primary-icon]',
+			'.basic-vault-button-name-icon-preview[data-primary-icon]',
 		);
 		for (const previewEl of Array.from(previewEls)) {
 			const iconName = previewEl.dataset.primaryIcon;
@@ -335,31 +322,6 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 		this.display();
 	}
 
-	private async confirmRemoveItem(area: ButtonArea, index: number) {
-		const item = this.getItems(area)[index];
-		if (!item) {
-			return;
-		}
-
-		const isDivider = item.type === 'divider';
-		const isButtonGroup = !isDivider && item.kind === 'group';
-		const confirmed = await ConfirmModal.confirm(this.app, {
-			title: isDivider ? '删除分割线' : isButtonGroup ? '删除按钮组' : '删除按钮',
-			message: isDivider
-				? '确定要删除这条分割线吗? 此操作会立即生效.'
-				: `确定要删除 "${(item as CustomButton).tooltip.trim() || (isButtonGroup ? '未命名按钮组' : '未命名按钮')}" 吗? 此操作会立即生效.`,
-			confirmText: '删除',
-			cancelText: '取消',
-			danger: true,
-		});
-
-		if (!confirmed) {
-			return;
-		}
-
-		await this.removeButtonItem(area, index);
-	}
-
 	private createButtonSetting(
 		actionsGroup: SettingGroup,
 		button: CustomButton,
@@ -385,7 +347,7 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 					.setIcon('trash')
 					.setTooltip(isButtonGroup ? '删除按钮组' : '删除按钮')
 					.onClick(() => {
-						void this.confirmRemoveItem(area, index);
+						void this.removeButtonItem(area, index);
 					}));
 
 			const handle = this.addDragHandle(setting);
@@ -445,102 +407,21 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 
 		const nameWrapEl = setting.nameEl.createSpan({ cls: 'basic-vault-button-name-wrap' });
 		const primaryIconName = button.icon || 'help-circle';
-		const toggleIconName = button.toggleIcon || primaryIconName;
-		const shouldAnimateToggle =
-			button.kind === 'button' && primaryIconName !== toggleIconName;
 		const iconWrapEl = nameWrapEl.createSpan({ cls: 'basic-vault-button-name-icon' });
-		const iconStackEl = iconWrapEl.createSpan({ cls: 'basic-vault-button-name-icon-stack' });
-		const previewEl = iconStackEl.createSpan({ cls: 'basic-vault-button-name-icon-layer' });
+		const previewEl = iconWrapEl.createSpan({
+			cls: 'basic-vault-button-name-icon-preview',
+		});
 		previewEl.dataset.primaryIcon = primaryIconName;
-		previewEl.dataset.toggleIcon = toggleIconName;
 		nameWrapEl.createSpan({
 			cls: 'basic-vault-button-name-text',
 			text: button.tooltip.trim() || '未命名按钮'
 		});
 
-		const tooltipText = shouldAnimateToggle
-			? `主图标: ${primaryIconName}\n切换图标: ${toggleIconName}`
-			: `图标: ${primaryIconName}`;
-		setTooltip(iconWrapEl, tooltipText);
-
 		this.renderNameIconPreview(previewEl, primaryIconName);
-		if (shouldAnimateToggle) {
-			const startCycle = () => this.startPreviewCycle(
-				previewEl,
-				primaryIconName,
-				toggleIconName,
-			);
-			const stopCycle = () => this.stopPreviewCycle(previewEl, primaryIconName);
-			setting.settingEl.addEventListener('mouseenter', startCycle);
-			setting.settingEl.addEventListener('mouseleave', () => {
-				if (!setting.settingEl.contains(setting.settingEl.ownerDocument.activeElement)) {
-					stopCycle();
-				}
-			});
-			setting.settingEl.addEventListener('focusin', startCycle);
-			setting.settingEl.addEventListener('focusout', (event) => {
-				if (
-					!setting.settingEl.contains(event.relatedTarget as Node | null) &&
-					!setting.settingEl.matches(':hover')
-				) {
-					stopCycle();
-				}
-			});
-		}
-	}
-
-	private startPreviewCycle(
-		previewEl: HTMLElement,
-		primaryIcon: string,
-		toggleIcon: string,
-	): void {
-		if (this.previewCycleTimers.has(previewEl)) return;
-		const ownerWindow = previewEl.win;
-		const timerId = ownerWindow.setInterval(() => {
-			if (!previewEl.isConnected) {
-				this.clearPreviewCycle(previewEl);
-				return;
-			}
-			const targetIcon = previewEl.dataset.previewIcon === primaryIcon
-				? toggleIcon
-				: primaryIcon;
-			this.transitionNameIcon(previewEl, targetIcon);
-		}, ICON_PREVIEW_INTERVAL);
-		this.previewCycleTimers.set(previewEl, { id: timerId, win: ownerWindow });
-	}
-
-	private stopPreviewCycle(previewEl: HTMLElement, primaryIcon: string): void {
-		this.clearPreviewCycle(previewEl);
-		this.transitionNameIcon(previewEl, primaryIcon);
-	}
-
-	private clearPreviewCycle(previewEl: HTMLElement): void {
-		const timer = this.previewCycleTimers.get(previewEl);
-		if (!timer) return;
-		timer.win.clearInterval(timer.id);
-		this.previewCycleTimers.delete(previewEl);
-	}
-
-	private clearPreviewCycles(): void {
-		for (const timer of this.previewCycleTimers.values()) {
-			timer.win.clearInterval(timer.id);
-		}
-		this.previewCycleTimers.clear();
-	}
-
-	private transitionNameIcon(previewEl: HTMLElement, targetIcon: string): void {
-		const currentIcon = previewEl.dataset.previewIcon;
-		if (!currentIcon || currentIcon === targetIcon) return;
-		previewEl.dataset.previewIcon = targetIcon;
-		if (!this.previewMorphManager.transition(previewEl, currentIcon, targetIcon)) {
-			this.renderNameIconPreview(previewEl, targetIcon);
-		}
 	}
 
 	private renderNameIconPreview(previewEl: HTMLElement, iconName: string): void {
-		this.previewMorphManager.resetElement(previewEl);
 		previewEl.empty();
-		previewEl.dataset.previewIcon = iconName;
 
 		if (this.plugin.customIconsIntegration.renderIcon(previewEl, iconName)) return;
 
@@ -594,7 +475,7 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 				.setIcon('trash')
 				.setTooltip('删除分割线')
 				.onClick(() => {
-					void this.confirmRemoveItem(area, index);
+					void this.removeButtonItem(area, index);
 				}));
 
 			const handle = this.addDragHandle(setting);
