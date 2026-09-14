@@ -55,6 +55,11 @@ export class ButtonGroupMenuManager {
 		this.activeSourceEl = null;
 	}
 
+	release(sourceEl: HTMLElement): void {
+		this.clearHoverTimer(sourceEl);
+		if (this.activeSourceEl === sourceEl) this.activeMenu?.hide();
+	}
+
 	destroy(): void {
 		this.clear();
 	}

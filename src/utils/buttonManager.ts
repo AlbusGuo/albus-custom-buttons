@@ -33,6 +33,7 @@ export class ButtonManager {
 	private ribbonMap = new Map<string, HTMLElement>();
 	private buttonElements = new Map<string, Set<HTMLElement>>();
 	private pageHeaderButtons = new WeakMap<ItemView, Map<string, HTMLElement>>();
+	private pageHeaderViews = new Set<ItemView>();
 	private ribbonSortController: PointerSortController | null = null;
 	private toggleStates = new Map<string, boolean>();
 	private buttonConfigs = new Map<string, CustomButton>();
@@ -210,6 +211,7 @@ export class ButtonManager {
 		this.layoutSyncScheduled = true;
 		this.scheduleAnimationFrame(() => {
 			this.layoutSyncScheduled = false;
+			this.pruneDisconnectedPageHeaderViews();
 			const expectedRibbonItemCount = leftRibbonItems.length + (hideBuiltInButtons ? 3 : 0);
 			const ribbonWasRebuilt = this.ribbonMap.size !== expectedRibbonItemCount ||
 				Array.from(this.ribbonMap.values()).some(
@@ -472,7 +474,19 @@ export class ButtonManager {
 		});
 	}
 
-	private addButtonsToLeaf(leaf: WorkspaceLeaf, buttonItems: CustomButton[]) {
+	syncMoreBasesModalView(view: ItemView, buttonItems: CustomButton[]): void {
+		this.addButtonsToLeaf(view.leaf, buttonItems, false);
+	}
+
+	removeMoreBasesModalView(view: ItemView): void {
+		this.removeButtonsFromView(view);
+	}
+
+	private addButtonsToLeaf(
+		leaf: WorkspaceLeaf,
+		buttonItems: CustomButton[],
+		activateLeaf = true,
+	) {
 		const { view } = leaf;
 		if (!(view instanceof ItemView)) {
 			return;
@@ -502,7 +516,7 @@ export class ButtonManager {
 
 			let actionEl: HTMLElement;
 			actionEl = view.addAction('help-circle', item.tooltip, () => {
-				this.app.workspace.setActiveLeaf(leaf, { focus: true });
+				if (activateLeaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
 				if (this.buttonGroupMenuManager.openIfPresent(actionEl, item, 'header')) return;
 				return this.activateCustomButton(buttonId, item);
 			});
@@ -516,27 +530,39 @@ export class ButtonManager {
 	}
 
 	private buttonsFor(view: ItemView, create = false) {
-		if (create && !this.pageHeaderButtons.has(view)) {
-			this.pageHeaderButtons.set(view, new Map());
+		if (create) {
+			if (!this.pageHeaderButtons.has(view)) {
+				this.pageHeaderButtons.set(view, new Map());
+			}
+			this.pageHeaderViews.add(view);
 		}
 
 		return this.pageHeaderButtons.get(view);
 	}
 
 	private removeButtonsFromAllLeaves() {
-		this.app.workspace.iterateAllLeaves((leaf) => {
-			if (!(leaf.view instanceof ItemView)) {
-				return;
-			}
+		for (const view of [...this.pageHeaderViews]) {
+			this.removeButtonsFromView(view);
+		}
+	}
 
-			const buttons = this.buttonsFor(leaf.view);
-			if (!buttons) {
-				return;
-			}
+	private pruneDisconnectedPageHeaderViews(): void {
+		for (const view of [...this.pageHeaderViews]) {
+			if (!view.containerEl.isConnected) this.removeButtonsFromView(view);
+		}
+	}
 
-			for (const element of buttons.values()) element.remove();
-			buttons.clear();
-		});
+	private removeButtonsFromView(view: ItemView): void {
+		const buttons = this.buttonsFor(view);
+		if (!buttons) return;
+		for (const [buttonId, element] of buttons) {
+			this.buttonGroupMenuManager.release(element);
+			this.morphIconManager.resetElement(element);
+			this.unregisterButtonElement(buttonId, element);
+			element.remove();
+		}
+		buttons.clear();
+		this.pageHeaderViews.delete(view);
 	}
 
 	private scheduleAnimationFrame(callback: () => void) {

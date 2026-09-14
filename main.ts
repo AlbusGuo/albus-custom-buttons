@@ -1,4 +1,4 @@
-import { Plugin } from 'obsidian';
+import { MarkdownView, Plugin } from 'obsidian';
 import { RibbonVaultButtonsSettings, ButtonItem } from './src/types';
 import { sanitizeSettingsShape } from './src/settings';
 import { ButtonManager } from './src/utils/buttonManager';
@@ -7,12 +7,21 @@ import { SettingsWriteQueue } from './src/utils/settingsWriteQueue';
 import { NoteToolbarManager } from './src/utils/noteToolbarManager';
 import { SelectionToolbarManager } from './src/utils/selectionToolbarManager';
 import { CustomIconsIntegration } from './src/integrations/customIconsIntegration';
+import {
+	isMoreBasesFileModalView,
+	type CustomButtonsApi,
+	type MoreBasesFileModalHandle,
+} from './src/integrations/moreBasesViewsApi';
 
 /**
  * Custom Buttons 插件主类
  * 为 Obsidian 的侧边栏, 标题栏和 Markdown 视图提供自定义按钮
  */
 export default class RibbonVaultButtonsPlugin extends Plugin {
+	readonly api: CustomButtonsApi = {
+		apiVersion: '1',
+		attachMoreBasesFileModal: (view) => this.attachMoreBasesFileModal(view),
+	};
 	settings: RibbonVaultButtonsSettings;
 	buttonManager: ButtonManager;
 	customIconsIntegration: CustomIconsIntegration;
@@ -22,6 +31,8 @@ export default class RibbonVaultButtonsPlugin extends Plugin {
 	private settingsWriteQueue: SettingsWriteQueue<RibbonVaultButtonsSettings>;
 	private buttonRefreshFrame: number | null = null;
 	private isUnloading = false;
+	private isReady = false;
+	private readonly moreBasesModalViews = new Set<MarkdownView>();
 
 	async onload() {
 		this.isUnloading = false;
@@ -94,6 +105,7 @@ export default class RibbonVaultButtonsPlugin extends Plugin {
 				this.settings.noteToolbarItems,
 				this.settings.noteToolbarPosition,
 			);
+			this.syncMoreBasesModalViews();
 		}));
 
 		this.app.workspace.onLayoutReady(() => {
@@ -110,12 +122,16 @@ export default class RibbonVaultButtonsPlugin extends Plugin {
 				this.settings.noteToolbarItems,
 				this.settings.noteToolbarPosition,
 			);
+			this.syncMoreBasesModalViews();
 			this.syncCustomIcons();
 		});
+		this.isReady = true;
 	}
 
 	onunload() {
 		this.isUnloading = true;
+		this.isReady = false;
+		this.destroyMoreBasesModalViews();
 		if (this.buttonRefreshFrame !== null) {
 			window.cancelAnimationFrame(this.buttonRefreshFrame);
 			this.buttonRefreshFrame = null;
@@ -225,6 +241,61 @@ export default class RibbonVaultButtonsPlugin extends Plugin {
 			this.settings.selectionToolbarItems,
 			this.settings.selectionToolbarOnKeyboard,
 		);
+		this.syncMoreBasesModalViews();
+	}
+
+	private attachMoreBasesFileModal(
+		view: MarkdownView,
+	): MoreBasesFileModalHandle | null {
+		if (!this.isReady || this.isUnloading || !isMoreBasesFileModalView(view)) return null;
+		this.moreBasesModalViews.add(view);
+		this.syncMoreBasesModalView(view);
+		let destroyed = false;
+		return {
+			refresh: () => {
+				if (!destroyed) this.syncMoreBasesModalView(view);
+			},
+			destroy: () => {
+				if (destroyed) return;
+				destroyed = true;
+				this.moreBasesModalViews.delete(view);
+				this.buttonManager?.removeMoreBasesModalView(view);
+				this.noteToolbarManager?.removeMoreBasesModalView(view);
+			},
+		};
+	}
+
+	private syncMoreBasesModalView(view: MarkdownView): void {
+		if (this.isUnloading) return;
+		if (!isMoreBasesFileModalView(view)) {
+			this.moreBasesModalViews.delete(view);
+			this.buttonManager?.removeMoreBasesModalView(view);
+			this.noteToolbarManager?.removeMoreBasesModalView(view);
+			return;
+		}
+		this.buttonManager?.syncMoreBasesModalView(
+			view,
+			this.settings.pageHeaderItems,
+		);
+		this.noteToolbarManager?.syncMoreBasesModalView(
+			view,
+			this.settings.noteToolbarItems,
+			this.settings.noteToolbarPosition,
+		);
+	}
+
+	private syncMoreBasesModalViews(): void {
+		for (const view of [...this.moreBasesModalViews]) {
+			this.syncMoreBasesModalView(view);
+		}
+	}
+
+	private destroyMoreBasesModalViews(): void {
+		for (const view of this.moreBasesModalViews) {
+			this.buttonManager?.removeMoreBasesModalView(view);
+			this.noteToolbarManager?.removeMoreBasesModalView(view);
+		}
+		this.moreBasesModalViews.clear();
 	}
 
 	private async handleButtonIconStateChange(buttonId: string, iconState: boolean) {

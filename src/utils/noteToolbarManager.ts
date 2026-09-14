@@ -61,10 +61,32 @@ export class NoteToolbarManager {
 		this.clear();
 	}
 
+	syncMoreBasesModalView(
+		view: MarkdownView,
+		items: ButtonItem[],
+		position: NoteToolbarPosition,
+	): void {
+		if (this.hasButtons(items)) {
+			this.addToView(view, items, position, false);
+		} else {
+			this.removeMoreBasesModalView(view);
+		}
+	}
+
+	removeMoreBasesModalView(view: MarkdownView): void {
+		const toolbarEl = this.toolbarByView.get(view);
+		if (!toolbarEl) return;
+		this.destroySortController(toolbarEl);
+		toolbarEl.remove();
+		this.containers.delete(toolbarEl);
+		this.toolbarByView.delete(view);
+	}
+
 	private addToView(
 		view: MarkdownView,
 		items: ButtonItem[],
 		position: NoteToolbarPosition,
+		activateLeaf = true,
 	): void {
 		const existing = this.toolbarByView.get(view);
 		if (existing?.isConnected && existing.dataset.position === position) return;
@@ -102,9 +124,11 @@ export class NoteToolbarManager {
 			const buttonEl = this.renderButton(actionsEl, item, index);
 			sortableItems.push({ key: `note:${index}`, element: buttonEl });
 		});
-		toolbarEl.addEventListener('pointerdown', () => {
-			this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
-		});
+		if (activateLeaf) {
+			toolbarEl.addEventListener('pointerdown', () => {
+				this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+			});
+		}
 
 		if (position === 'top-fixed') {
 			const viewHeaderEl = view.containerEl.querySelector<HTMLElement>('.view-header');
