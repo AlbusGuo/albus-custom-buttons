@@ -1,7 +1,10 @@
 import esbuild from "esbuild";
+import { copyFile, mkdir } from "node:fs/promises";
 import process from "process";
 import builtins from "builtin-modules";
 import { fileInliner } from "./build/file-inliner.mjs";
+
+const outputDirectory = "dist";
 
 const banner =
 `/*
@@ -12,17 +15,24 @@ To view the source, visit this plugin's GitHub repository.
 
 const prod = (process.argv[2] === "production");
 
-// Inline imported files into CSS.
-const fileInlinerPlugin = {
-	name: 'file-inliner-plugin',
+// Generate the release artifacts beside the JavaScript bundle.
+const releaseArtifactsPlugin = {
+	name: 'release-artifacts-plugin',
 	setup(build) {
-	  build.onEnd(async () => {
-		try {
-			await fileInliner('src/Styles/styles.css', 'styles.css');
-		} catch {
-			process.exit(1);
-		}
-	  });
+		build.onEnd(async (result) => {
+			if (result.errors.length > 0) return;
+			await mkdir(outputDirectory, { recursive: true });
+			await Promise.all([
+				fileInliner(
+					"src/Styles/styles.css",
+					`${outputDirectory}/styles.css`,
+				),
+				copyFile(
+					"manifest.json",
+					`${outputDirectory}/manifest.json`,
+				),
+			]);
+		});
 	},
 };
 
@@ -52,9 +62,9 @@ const context = await esbuild.context({
 	logLevel: "info",
 	sourcemap: prod ? false : "inline",
 	treeShaking: true,
-	outfile: "main.js",
+	outfile: `${outputDirectory}/main.js`,
 	minify: prod,
-	plugins: [fileInlinerPlugin],
+	plugins: [releaseArtifactsPlugin],
 });
 
 if (prod) {

@@ -1,17 +1,18 @@
 # vscode
-.vscode 
+.vscode/
 
 # Intellij
 *.iml
 .idea
 
 # npm
-node_modules
-.history
+node_modules/
+.history/
 
-# Don't include the compiled main.js file in the repo.
-# They should be uploaded to GitHub releases instead.
-main.js
+# Build output
+dist/
+/main.js
+/styles.css
 
 # Exclude sourcemaps
 *.map
@@ -21,6 +22,5 @@ data.json
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
-main.js
 Plugin guidelines.md
 .github/agents/obsidian-plugin-dev.agent.md
