@@ -10,7 +10,7 @@ node_modules/
 .history/
 
 # Build output
-dist/
+/dist/
 /main.js
 /styles.css
 
@@ -24,3 +24,5 @@ data.json
 .DS_Store
 Plugin guidelines.md
 .github/agents/obsidian-plugin-dev.agent.md
+/开发积累.md
+/.tmp/

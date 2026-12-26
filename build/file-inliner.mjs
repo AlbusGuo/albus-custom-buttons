@@ -26,7 +26,7 @@ export async function fileInliner(inputCssPath, outputCssPath) {
 			const fullPath = path.resolve(path.dirname(inputCssPath), imp.filePath);
 			try {
 				const fileContent = await fs.readFile(fullPath, 'utf8');
-				result = result.replace(imp.statement, fileContent);
+				result = result.replace(imp.statement, () => fileContent);
 			} catch (err) {
 				console.error(`\x1b[31m[file-inliner] error reading file:\x1b[0m ${fullPath}`, err);
 				throw err;

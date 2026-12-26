@@ -1,5 +1,6 @@
+import { release } from './scripts/release-artifacts.mjs';
 import esbuild from "esbuild";
-import { copyFile, mkdir } from "node:fs/promises";
+import { readdirSync } from "node:fs";
 import process from "process";
 import builtins from "builtin-modules";
 import { fileInliner } from "./build/file-inliner.mjs";
@@ -15,26 +16,13 @@ To view the source, visit this plugin's GitHub repository.
 
 const prod = (process.argv[2] === "production");
 
-// Generate the release artifacts beside the JavaScript bundle.
-const releaseArtifactsPlugin = {
-	name: 'release-artifacts-plugin',
-	setup(build) {
-		build.onEnd(async (result) => {
-			if (result.errors.length > 0) return;
-			await mkdir(outputDirectory, { recursive: true });
-			await Promise.all([
-				fileInliner(
-					"src/Styles/styles.css",
-					`${outputDirectory}/styles.css`,
-				),
-				copyFile(
-					"manifest.json",
-					`${outputDirectory}/manifest.json`,
-				),
-			]);
-		});
-	},
-};
+const artifacts = release('albus-custom-buttons', {
+	css: () => fileInliner('src/Styles/styles.css', 'dist/styles.css'),
+	// Stylesheets are inlined outside esbuild's dependency graph.
+	watch: prod ? [] : readdirSync('src/Styles')
+		.filter(name => name.endsWith('.css'))
+		.map(name => 'src/Styles/' + name),
+});
 
 const context = await esbuild.context({
 	banner: {
@@ -64,7 +52,7 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: `${outputDirectory}/main.js`,
 	minify: prod,
-	plugins: [releaseArtifactsPlugin],
+	plugins: [artifacts.plugin],
 });
 
 if (prod) {
