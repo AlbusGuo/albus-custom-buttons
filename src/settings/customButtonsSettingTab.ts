@@ -1,11 +1,12 @@
-import { App, Plugin, PluginSettingTab, Setting, SettingGroup, setIcon } from 'obsidian';
-import { CustomButton, RibbonVaultButtonsSettings } from '../types';
+import { App, Notice, Plugin, PluginSettingTab, Setting, SettingGroup, setIcon } from 'obsidian';
+import { ButtonItem, CustomButton, RibbonVaultButtonsSettings } from '../types';
 import { createButtonGroup, createCustomButton, createDivider } from '../settings';
 import { ButtonStudioModal } from '../modals/buttonStudioModal';
-import { getRegisteredCommands } from '../utils/commandRegistry';
+import { copyShortcut, pasteShortcut, type ShortcutItem } from '../reusable/shortcut-actions';
 import { PointerSortController, PointerSortItem } from '../utils/pointerSortController';
 import { CustomIconsIntegration } from '../integrations/customIconsIntegration';
-import { isButtonConfigurationComplete } from '../utils/buttonValidation';
+import { describeButton, fromShortcut, toShortcut } from '../utils/buttonActions';
+import { makeReorderHandler, replaceItems } from '../utils/itemOrder';
 
 type SettingsTabKey = RibbonVaultButtonsSettings['settingsTab'];
 type ButtonArea = Exclude<SettingsTabKey, 'general'>;
@@ -24,7 +25,8 @@ interface RibbonVaultButtonsPlugin extends Plugin {
 export class CustomButtonsSettingTab extends PluginSettingTab {
 	plugin: RibbonVaultButtonsPlugin;
 	private sortController: PointerSortController | null = null;
-	private commandNameById = new Map<string, string>();
+	private activeStudio: ButtonStudioModal | null = null;
+	private visible = false;
 	private readonly scrollTopByTab = new Map<SettingsTabKey, number>();
 	private renderedTab: SettingsTabKey | null = null;
 
@@ -41,7 +43,7 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 		this.destroySortController();
 		containerEl.empty();
 		containerEl.addClass('basic-vault-settings-root');
-		this.commandNameById.clear();
+		this.visible = true;
 
 		// 固定顶部标签栏
 		const tabsEl = containerEl.createEl('div', { cls: 'basic-vault-settings-tabs' });
@@ -65,9 +67,21 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	}
 
 	hide(): void {
+		this.visible = false;
 		this.rememberScrollPosition();
 		this.destroySortController();
+		this.activeStudio?.close();
 		super.hide();
+	}
+
+	destroy(): void {
+		this.visible = false;
+		this.destroySortController();
+		this.activeStudio?.destroy();
+	}
+
+	refreshButtonList(): void {
+		if (this.visible && this.plugin.settings.settingsTab !== 'general') this.display();
 	}
 
 	refreshIntegratedIconPreviews(): void {
@@ -139,12 +153,6 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	}
 
 	private renderButtonsTab(contentEl: HTMLElement, area: ButtonArea) {
-		if (this.commandNameById.size === 0) {
-			this.commandNameById = new Map(
-				getRegisteredCommands(this.app).map((command) => [command.id, command.name]),
-			);
-		}
-
 		if (area === 'note-toolbar') this.renderNoteToolbarPosition(contentEl);
 		if (area === 'selection-toolbar') this.renderSelectionToolbarOptions(contentEl);
 		this.renderButtonsHeading(contentEl, area);
@@ -159,7 +167,7 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 				setting
 					.setName(`还没有添加${this.getAreaLabel(area)}项目`)
 					.setDesc(supportsDivider
-						? `点击标题右侧图标创建按钮, 按钮组或分割线`
+						? `点击标题右侧图标创建按钮, 按钮组或分隔线`
 						: `点击标题右侧图标创建按钮或按钮组`);
 			});
 		} else {
@@ -180,13 +188,16 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 				containerEl: groupItemsEl,
 				items: sortableItems,
 				scrollEl: contentEl.parentElement ?? contentEl,
-				onReorder: (sourceIndex, targetIndex) =>
-					this.reorderItems(area, sourceIndex, targetIndex),
-				onSettled: () => {
+				onReorder: makeReorderHandler(items, async () => {
+					await this.plugin.saveSettings();
+					// Closing settings cancels the settling animation, but the toolbar still needs the new order.
 					this.plugin.initVaultButtons();
-					this.display();
+				}),
+				onSettled: () => this.refreshButtonList(),
+				onError: (error) => {
+					this.plugin.initVaultButtons();
+					console.error('Failed to reorder settings items', error);
 				},
-				onError: (error) => console.error('Failed to reorder settings items', error),
 			});
 		}
 	}
@@ -196,25 +207,30 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 			.setName('按钮')
 			.setHeading();
 		heading.addExtraButton((button) => button
-			.setIcon('diamond-plus')
+			.setIcon('plus')
 			.setTooltip('添加按钮')
 			.onClick(() => {
 				void this.addCustomButton(area);
 			}));
 		heading.addExtraButton((button) => button
-			.setIcon('layers-plus')
+			.setIcon('folder-plus')
 			.setTooltip('添加按钮组')
 			.onClick(() => {
 				void this.addButtonGroup(area);
 			}));
 		if (area !== 'page-header') {
 			heading.addExtraButton((button) => button
-				.setIcon('minus')
-				.setTooltip('添加分割线')
+				.setIcon('separator-vertical')
+				.setTooltip('添加分隔线')
 				.onClick(() => {
-					void this.addDivider(area);
+					void this.insertItem(area, createDivider());
 				}));
 		}
+		const onPaste = (item: ShortcutItem) => this.insertItem(area, fromShortcut(item));
+		heading.addExtraButton((button) => button
+			.setIcon('clipboard-paste')
+			.setTooltip('粘贴快捷方式')
+			.onClick(() => { void pasteShortcut(onPaste, true, heading.settingEl.win); }));
 	}
 
 	private renderNoteToolbarPosition(contentEl: HTMLElement): void {
@@ -301,25 +317,32 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	}
 
 	private addCustomButton(area: ButtonArea): void {
-		this.openNewButtonStudio(area, createCustomButton());
+		this.openButtonStudio(area, createCustomButton(), true);
 	}
 
 	private addButtonGroup(area: ButtonArea): void {
-		this.openNewButtonStudio(area, createButtonGroup());
+		this.openButtonStudio(area, createButtonGroup(), true);
 	}
 
-	private async addDivider(area: Exclude<ButtonArea, 'page-header'>) {
-		this.getItems(area).push(createDivider());
-		await this.plugin.saveSettings();
-		this.plugin.initVaultButtons();
-		this.display();
+	private async insertItem(area: ButtonArea, item: ButtonItem): Promise<void> {
+		await this.saveList(area, [...this.getItems(area), item]);
 	}
 
-	private async removeButtonItem(area: ButtonArea, index: number) {
-		this.getItems(area).splice(index, 1);
-		await this.plugin.saveSettings();
-		this.plugin.initVaultButtons();
-		this.display();
+	private async removeButtonItem(area: ButtonArea, item: ButtonItem): Promise<void> {
+		const items = this.getItems(area);
+		if (!items.includes(item)) return;
+		await this.saveList(area, items.filter(candidate => candidate !== item));
+	}
+
+	private async saveList(area: ButtonArea, next: ButtonItem[]): Promise<void> {
+		const items = this.getItems(area);
+		try {
+			await replaceItems(items, items.slice(), next, () => this.plugin.saveSettings());
+			this.plugin.initVaultButtons();
+		} catch {
+			new Notice('未能保存按钮列表, 请重试');
+		}
+		this.refreshButtonList();
 	}
 
 	private createButtonSetting(
@@ -333,73 +356,53 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 			setting.settingEl.addClass('basic-vault-button-setting');
 			const isButtonGroup = button.kind === 'group';
 			setting.setName(button.tooltip.trim() || (isButtonGroup ? '未命名按钮组' : '未命名按钮'));
-			setting.setDesc(this.getButtonSummary(button));
+			setting.setDesc(describeButton(this.app, button));
 			this.decorateButtonName(setting, button);
 
 			setting
 				.addExtraButton((extraButton) => extraButton
 					.setIcon('pencil')
 					.setTooltip(isButtonGroup ? '编辑按钮组' : '编辑按钮')
-					.onClick(() => {
-						this.openButtonStudio(area, index);
-					}))
+					.onClick(() => this.openButtonStudio(area, button)))
+				.addExtraButton((extraButton) => extraButton
+					.setIcon('copy')
+					.setTooltip(isButtonGroup ? '复制按钮组' : '复制按钮')
+					.onClick(() => copyShortcut(toShortcut(button), setting.settingEl.win)))
 				.addExtraButton((extraButton) => extraButton
 					.setIcon('trash')
 					.setTooltip(isButtonGroup ? '删除按钮组' : '删除按钮')
-					.onClick(() => {
-						void this.removeButtonItem(area, index);
-					}));
+					.onClick(() => { void this.removeButtonItem(area, button); }));
 
 			const handle = this.addDragHandle(setting);
 			sortableItems.push({ key: `${area}:${index}`, element: setting.settingEl, handle });
 		});
 	}
 
-	private openButtonStudio(area: ButtonArea, index: number, refreshOnClose: boolean = true) {
-		const item = this.getItems(area)[index];
-		if (!item || item.type === 'divider') {
-			return;
-		}
-
-		new ButtonStudioModal(this.app, item, {
+	private openButtonStudio(area: ButtonArea, button: CustomButton, isNew = false) {
+		if (this.activeStudio) return;
+		const current = isNew ? null : button;
+		this.activeStudio = new ButtonStudioModal(this.app, button, {
 			customIconsIntegration: this.plugin.customIconsIntegration,
-			onChange: async (savedButton) => {
-				if (!isButtonConfigurationComplete(savedButton)) return false;
-				this.getItems(area)[index] = savedButton;
-				await this.plugin.saveSettings();
-				this.plugin.initVaultButtons();
-				return true;
+			isNew,
+			onSubmit: async (savedButton) => {
+				const items = this.getItems(area);
+				const index = current ? items.indexOf(current) : items.length;
+				if (index < 0) throw new Error('按钮列表已变化');
+				const next = items.slice();
+				next[index] = savedButton;
+				await replaceItems(items, items.slice(), next, () => this.plugin.saveSettings());
+				try {
+					this.plugin.initVaultButtons();
+					this.refreshButtonList();
+				} catch {
+					new Notice('按钮已保存 界面刷新失败');
+				}
 			},
 			onClose: () => {
-				if (refreshOnClose) {
-					this.display();
-				}
-			}
-		}).open();
-	}
-
-	private openNewButtonStudio(area: ButtonArea, draft: CustomButton): void {
-		let savedIndex: number | null = null;
-		new ButtonStudioModal(this.app, draft, {
-			customIconsIntegration: this.plugin.customIconsIntegration,
-			initiallyPersisted: false,
-			onChange: async (savedButton) => {
-				if (!isButtonConfigurationComplete(savedButton)) return false;
-				const items = this.getItems(area);
-				if (savedIndex === null) {
-					savedIndex = items.length;
-					items.push(savedButton);
-				} else if (items[savedIndex]?.type !== 'divider') {
-					items[savedIndex] = savedButton;
-				} else {
-					return false;
-				}
-				await this.plugin.saveSettings();
-				this.plugin.initVaultButtons();
-				return true;
+				this.activeStudio = null;
 			},
-			onClose: () => this.display(),
-		}).open();
+		});
+		this.activeStudio.open();
 	}
 
 	private decorateButtonName(setting: Setting, button: CustomButton) {
@@ -433,33 +436,6 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 		}
 	}
 
-	private getButtonSummary(button: CustomButton): string {
-		if (button.kind === 'group') return `按钮组 - ${button.groupItems.length} 项`;
-		const target = (() => {
-			switch (button.type) {
-				case 'command':
-					return this.getCommandDisplayName(button.command);
-				case 'file':
-					return button.file || '未设置文件';
-				case 'url':
-					return button.url || '未设置网址';
-			}
-		})();
-
-		return `${this.getButtonTypeLabel(button.type)} - ${target}`;
-	}
-
-	private getButtonTypeLabel(type: CustomButton['type']): string {
-		switch (type) {
-			case 'command':
-				return '命令';
-			case 'file':
-				return '文件';
-			case 'url':
-				return '网址';
-		}
-	}
-
 	private createDividerSetting(
 		actionsGroup: SettingGroup,
 		index: number,
@@ -468,14 +444,15 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 	): void {
 		actionsGroup.addSetting((setting) => {
 			setting.settingEl.addClass('basic-vault-button-setting');
-			setting.setName('分割线');
+			const item = this.getItems(area)[index];
+			setting.setName('分隔线');
 			setting.setDesc('用于分隔自定义按钮');
 
 			setting.addExtraButton((extraButton) => extraButton
 				.setIcon('trash')
-				.setTooltip('删除分割线')
+				.setTooltip('删除分隔线')
 				.onClick(() => {
-					void this.removeButtonItem(area, index);
+					void this.removeButtonItem(area, item);
 				}));
 
 			const handle = this.addDragHandle(setting);
@@ -492,14 +469,6 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 		return dragHandle;
 	}
 
-	private getCommandDisplayName(commandId: string): string {
-		if (!commandId) {
-			return '未设置命令';
-		}
-
-		return this.commandNameById.get(commandId) || commandId;
-	}
-
 	private getAreaLabel(area: ButtonArea): string {
 		switch (area) {
 			case 'left-ribbon':
@@ -513,20 +482,12 @@ export class CustomButtonsSettingTab extends PluginSettingTab {
 		}
 	}
 
-	private async reorderItems(area: ButtonArea, fromIndex: number, toIndex: number) {
-		const items = this.getItems(area);
-		const [movedItem] = items.splice(fromIndex, 1);
-		if (!movedItem) return;
-		items.splice(toIndex, 0, movedItem);
-		await this.plugin.saveSettings();
-	}
-
 	private destroySortController(): void {
 		this.sortController?.destroy();
 		this.sortController = null;
 	}
 
-	private getItems(area: ButtonArea) {
+	private getItems(area: ButtonArea): ButtonItem[] {
 		switch (area) {
 			case 'left-ribbon':
 				return this.plugin.settings.leftRibbonItems;

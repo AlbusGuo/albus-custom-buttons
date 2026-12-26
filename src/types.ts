@@ -1,17 +1,19 @@
 /**
  * 自定义按钮类型
  */
-export type ButtonType = 'command' | 'file' | 'url';
+import type { ShortcutAction, ShortcutType } from './reusable/shortcut-actions';
+
+export type ButtonType = ShortcutType;
 export type ButtonKind = 'button' | 'group';
 export type ButtonGroupTrigger = 'click' | 'hover';
 
 /**
- * 分割线配置
+ * 分隔线配置
  */
 export interface DividerItem {
 	/** 类型标识 */
 	type: 'divider';
-	/** 分割线 ID */
+	/** 分隔线 ID */
 	id: string;
 }
 
@@ -31,8 +33,13 @@ export interface CustomButton {
 	type: ButtonType;
 	/** 命令 ID */
 	command: string;
+	commandName?: string;
 	/** 文件路径 */
 	file: string;
+	openMode?: ShortcutAction['openMode'];
+	localFile?: string;
+	localFolder?: string;
+	htmlMode?: ShortcutAction['htmlMode'];
 	/** 网址 */
 	url: string;
 	/** 图标显示状态: true 表示显示切换图标, false 或 undefined 表示显示主图标 */
@@ -42,7 +49,7 @@ export interface CustomButton {
 }
 
 /**
- * 按钮项类型 (按钮或分割线)
+ * 按钮项类型 (按钮或分隔线)
  */
 export type ButtonItem = CustomButton | DividerItem;
 
@@ -52,7 +59,7 @@ export type NoteToolbarPosition = 'top-fixed' | 'bottom';
  * 插件设置接口
  */
 export interface RibbonVaultButtonsSettings {
-	/** 左侧边栏按钮项列表 (包含按钮和分割线) */
+	/** 左侧边栏按钮项列表 (包含按钮和分隔线) */
 	leftRibbonItems: ButtonItem[];
 	/** 标题栏按钮项列表 (仅按钮) */
 	pageHeaderItems: CustomButton[];

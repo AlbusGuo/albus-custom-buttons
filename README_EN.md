@@ -19,18 +19,20 @@ Buttons can run Obsidian commands, open files in the vault, or visit web links. 
 
 The note toolbar and selection toolbar remain disabled when they contain no buttons.
 
-### Three button actions
+### Five button actions
 
 - **Command**: Find and run registered Obsidian commands with inline suggestions. The interface shows command names while settings store stable command IDs.
-- **File**: Find and open files in the vault with inline suggestions.
-- **URL**: Open `http`, `https`, `mailto`, or `obsidian` links with the system handler.
+- **Vault file** opens a file in a new tab by default. Choose the current tab or a new window if preferred. File and folder renames update vault targets while the plugin is active.
+- **Link** supports HTTP, HTTPS, mailto, and obsidian links. Bare domains use HTTPS.
+- **Local file** accepts an absolute path or file URL. For HTML, choose Web Viewer or the system default app.
+- **Local folder** opens an absolute path in the system file manager.
 
 ### Button groups
 
 A button group has its own name and parent icon. Click or hover over the parent button to open a menu of child buttons.
 
 - Choose click or hover behavior in General settings.
-- Child buttons support commands, files, and URLs.
+- Child buttons support all five actions.
 - Add, edit, delete, and reorder child buttons.
 - Menus adapt to the ribbon, page header, note toolbar, and selection toolbar.
 
@@ -38,7 +40,7 @@ A button group has its own name and parent icon. Click or hover over the parent 
 
 - Pick from Obsidian's built-in Lucide icons.
 - Assign separate primary and toggle icons to each regular button.
-- Icon state is persisted across Obsidian reloads.
+- Icons switch after a successful action and retain their state across reloads. The group menu shows the updated icon the next time it opens.
 - Compatible icon paths morph with [Morphicons](https://github.com/guillermolg00/morphicons).
 
 ### Sorting and dividers
@@ -61,7 +63,9 @@ A button group has its own name and parent icon. Click or hover over the parent 
 4. Configure its name, icons, action type, and target in the editor.
 5. Use the drag handle to reorder items.
 
-Editors save changes immediately and do not use confirm or cancel buttons. Incomplete required fields are not saved, and Obsidian displays a Notice when an incomplete editor is closed.
+Choose Add or Save to apply changes. Cancel or close to discard them. After editing, pasting, deleting or moving group members, confirm the group to save the changes.
+
+In settings, click Copy on the right of a button, group, or group member. Use Paste in the destination list. Clipboard copies work with Custom About Blank and include only the name, primary icon, and action settings. Pasting creates an independent copy without running the action.
 
 ## Toolbar settings
 
@@ -112,7 +116,7 @@ AlbusGuo/albus-custom-buttons
 
 Custom Buttons runs locally. It does not collect telemetry, upload vault content, or download and execute remote code.
 
-Network access occurs only when you explicitly open a URL button.
+Enable Web Viewer to open local HTML inside Obsidian. A temporary loopback address serves the page and resources in its directory. Open only trusted pages. System opening supports local paths and excludes network shares, programs, scripts, and OS shortcuts.
 
 ## Known limitations
 

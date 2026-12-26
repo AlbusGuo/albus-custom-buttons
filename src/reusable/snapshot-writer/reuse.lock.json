@@ -1,0 +1,8 @@
+{
+  "id": "data/snapshot-writer",
+  "version": "1.0.2",
+  "hashes": {
+    "index.ts": "da9abad3c3988285e59bd5d17dca3a72ca4ea9abeaa1f6882fe945b769ebea95"
+  },
+  "provenance": "独立编写的 TypeScript 示例. 来源文件只用于核对实际需求与行为, 未复制其代码、素材或插件配置."
+}

@@ -1,0 +1,137 @@
+.modal.albus-custom-buttons-form {
+  --albus-custom-buttons-form-small-width: 480px;
+  --albus-custom-buttons-form-medium-width: 660px;
+  --albus-custom-buttons-form-large-width: 90vw;
+  --albus-custom-buttons-form-large-limit: 1100px;
+  --albus-custom-buttons-form-height: 85vh;
+  --albus-custom-buttons-form-large-height-limit: 1000px;
+  --albus-custom-buttons-form-available: calc(100vw - 32px);
+  box-sizing: border-box;
+  max-width: var(--albus-custom-buttons-form-available);
+  max-height: var(--albus-custom-buttons-form-height);
+  min-height: 0;
+  height: auto;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+.modal.albus-custom-buttons-form-small {
+  width: var(--albus-custom-buttons-form-small-width);
+}
+
+.modal.albus-custom-buttons-form-medium {
+  width: var(--albus-custom-buttons-form-medium-width);
+}
+
+.modal.albus-custom-buttons-form-large {
+  width: clamp(var(--albus-custom-buttons-form-medium-width), var(--albus-custom-buttons-form-large-width), var(--albus-custom-buttons-form-large-limit));
+  height: min(var(--albus-custom-buttons-form-height), var(--albus-custom-buttons-form-large-height-limit));
+}
+
+.albus-custom-buttons-form > .modal-header {
+  flex: none;
+  height: auto;
+  margin: 0 0 16px;
+}
+
+.albus-custom-buttons-form .modal-title {
+  margin: 0;
+  padding: 0;
+  padding-inline-end: 24px;
+  text-align: start;
+  color: var(--text-normal);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.albus-custom-buttons-form > .albus-custom-buttons-form-body {
+  container-type: inline-size;
+  min-height: 0;
+  /* Extend the scrollport into the modal padding without moving the rows. */
+  --albus-custom-buttons-form-focus-space: 4px;
+  margin: 0 calc(-1 * var(--albus-custom-buttons-form-focus-space));
+  padding-inline: var(--albus-custom-buttons-form-focus-space);
+  scroll-padding-block: var(--albus-custom-buttons-form-focus-space);
+  overflow: auto;
+}
+
+.albus-custom-buttons-form-large > .albus-custom-buttons-form-body {
+  flex: 1;
+}
+
+.albus-custom-buttons-form-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding-block: 8px;
+}
+
+/* Wrap only when the label basis and the natural control width no longer fit. */
+.albus-custom-buttons-form-row:not(.is-expanded) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.albus-custom-buttons-form-row + .albus-custom-buttons-form-row {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.albus-custom-buttons-form-info {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.albus-custom-buttons-form-name {
+  color: var(--text-normal);
+  font-size: 14px;
+}
+
+.albus-custom-buttons-form-description {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.albus-custom-buttons-form-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  max-width: 100%;
+}
+
+.albus-custom-buttons-form-row.is-expanded {
+  align-items: flex-start;
+}
+
+.albus-custom-buttons-form-row.is-expanded > .albus-custom-buttons-form-info {
+  flex: 0 0 31%;
+}
+
+.albus-custom-buttons-form-row.is-expanded > .albus-custom-buttons-form-control {
+  flex: 1;
+  min-width: 0;
+}
+
+@container (max-width: 500px) {
+  .albus-custom-buttons-form-row.is-expanded {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .albus-custom-buttons-form-row.is-expanded > .albus-custom-buttons-form-info {
+    flex: none;
+  }
+
+  .albus-custom-buttons-form-row.is-expanded > .albus-custom-buttons-form-control {
+    flex: none;
+    align-self: stretch;
+  }
+}

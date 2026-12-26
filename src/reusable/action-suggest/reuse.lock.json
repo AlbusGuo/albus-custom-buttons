@@ -1,0 +1,8 @@
+{
+  "id": "interaction/action-suggest",
+  "version": "1.0.1",
+  "hashes": {
+    "index.ts": "a2389b043d8430b2980217ecafeda0abcf5fa3b7e1ca5a07dad467669d1c202d"
+  },
+  "provenance": "按多库真实交互独立实现. 使用公开 AbstractInputSuggest 与 Vault API, 仅可选命令适配接触未公开的 commands 对象. 无外部依赖."
+}

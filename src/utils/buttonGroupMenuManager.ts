@@ -12,7 +12,7 @@ export class ButtonGroupMenuManager {
 
 	constructor(
 		private readonly getTrigger: () => ButtonGroupTrigger,
-		private readonly executeButton: (button: CustomButton) => void | Promise<void>,
+		private readonly executeButton: (button: CustomButton, source: HTMLElement) => void | Promise<void>,
 	) {}
 
 	bind(sourceEl: HTMLElement, button: CustomButton, area: ButtonGroupArea): void {
@@ -26,12 +26,15 @@ export class ButtonGroupMenuManager {
 		});
 
 		if (this.getTrigger() !== 'hover') return;
-		sourceEl.addEventListener('mouseenter', () => {
+		sourceEl.addEventListener('mouseenter', (event) => {
+			if (event.buttons || sourceEl.closest('.is-pointer-sorting')) return;
 			if (this.activeSourceEl === sourceEl || this.hoverTimers.has(sourceEl)) return;
 			const ownerWindow = sourceEl.win;
 			const timerId = ownerWindow.setTimeout(() => {
 				this.hoverTimers.delete(sourceEl);
-				if (sourceEl.isConnected) this.show(sourceEl, button.groupItems, area, false);
+				if (sourceEl.isConnected && !sourceEl.closest('.is-pointer-sorting')) {
+					this.show(sourceEl, button.groupItems, area, false);
+				}
 			}, HOVER_OPEN_DELAY);
 			this.hoverTimers.set(sourceEl, { id: timerId, win: ownerWindow });
 		});
@@ -84,11 +87,12 @@ export class ButtonGroupMenuManager {
 					.setTitle(groupItem.tooltip.trim() || '未命名按钮')
 					.setSection(section)
 					.onClick(() => {
-						void Promise.resolve(this.executeButton(groupItem)).catch((error) => {
+						void Promise.resolve(this.executeButton(groupItem, sourceEl)).catch((error) => {
 							console.error('Custom Buttons button group action failed:', error);
 						});
 					});
-				if (getIcon(groupItem.icon)) item.setIcon(groupItem.icon);
+				const icon = groupItem.iconState ? groupItem.toggleIcon || groupItem.icon : groupItem.icon;
+				if (getIcon(icon)) item.setIcon(icon);
 			});
 		}
 

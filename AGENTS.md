@@ -6,6 +6,7 @@
 
 - main.ts 加载设置并注册按钮、命令和编辑器扩展. 写入统一交给 src/utils/settingsWriteQueue.ts, 保留快照合并与串行保存. 按钮组的 kind 和动作 type 分开处理
 - 工具栏分别检查 Ribbon、标题栏、笔记和选区. 边注编辑器通过 albus-custom-buttons:register-editor-view 注册. More Bases Views 弹窗关闭后销毁挂载句柄. 图标走 Custom Icons 接口
+- 按钮和按钮组使用本库 src/reusable/form-modal 的中型表单与专属样式. 新建和编辑都要确认才提交, 组内确认只更新父草稿. 不通过输入回调或关闭事件写入. 失败保留草稿, 取消不影响原配置. 弹窗外的排序和图标切换保持原语义
 - 打包时 build/file-inliner.mjs 合并 src/Styles/styles.css 的引用. CSS 输入变更后要检查实际样式输出
 
 ## 构建与验证

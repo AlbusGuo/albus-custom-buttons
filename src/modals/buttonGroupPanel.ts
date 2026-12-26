@@ -1,19 +1,19 @@
-import { App, setIcon, setTooltip } from 'obsidian';
+import { type App, setIcon, setTooltip } from 'obsidian';
+import type { FormBody } from '../reusable/form-modal';
 import { CustomButton } from '../types';
-import { getRegisteredCommands } from '../utils/commandRegistry';
+import { copyShortcut, pasteShortcut, type ShortcutItem } from '../reusable/shortcut-actions';
+import { describeButton, fromShortcut, toShortcut } from '../utils/buttonActions';
 import { PointerSortController, PointerSortItem } from '../utils/pointerSortController';
 import { ButtonStudioIconService } from './buttonStudioIconService';
 
 interface ButtonGroupPanelOptions {
-	onChange: () => void;
-	onEditButton: (button: CustomButton, index: number) => void;
+	onEditButton: (button: CustomButton) => void;
 	onAddButton: () => void;
 }
 
 export class ButtonGroupPanel {
 	private contentEl: HTMLElement | null = null;
 	private listEl: HTMLElement | null = null;
-	private nameInputEl: HTMLInputElement | null = null;
 	private sortController: PointerSortController | null = null;
 
 	constructor(
@@ -23,41 +23,15 @@ export class ButtonGroupPanel {
 		private readonly options: ButtonGroupPanelOptions,
 	) {}
 
-	render(contentEl: HTMLElement): void {
-		this.contentEl = contentEl;
-		this.iconService.clear();
-		this.sortController?.destroy();
-		this.sortController = null;
-		contentEl.empty();
-
-		const formEl = contentEl.createDiv({ cls: 'basic-vault-button-group-form' });
-		const nameControlEl = this.createFormRow(
-			formEl,
-			'名称',
-			'设置按钮组在工具栏中显示的名称',
-		);
-		this.nameInputEl = nameControlEl.createEl('input', {
-			attr: { type: 'text', placeholder: '按钮组名称' },
+	render(form: FormBody): void {
+		this.contentEl = form.el;
+		form.row('名称', '设置按钮组在工具栏中显示的名称').text(text => {
+			text.setPlaceholder('按钮组名称').setValue(this.group.tooltip)
+				.onChange(value => { this.group.tooltip = value; });
+			form.focus(text.inputEl);
 		});
-		this.nameInputEl.value = this.group.tooltip;
-		this.nameInputEl.addEventListener('input', () => {
-			this.group.tooltip = this.nameInputEl?.value ?? '';
-			this.options.onChange();
-		});
-
-		const iconControlEl = this.createFormRow(
-			formEl,
-			'图标',
-			'设置用于展开按钮组的父图标',
-		);
-		this.createIconPicker(iconControlEl);
-
-		const listControlEl = this.createFormRow(
-			formEl,
-			'按钮组',
-			'设置菜单中显示的按钮',
-			true,
-		);
+		this.createIconPicker(form.row('图标', '设置用于展开按钮组的父图标').controlEl);
+		const listControlEl = form.panel('按钮组', '设置菜单中显示的按钮');
 		this.listEl = listControlEl.createDiv({ cls: 'basic-vault-button-group-list' });
 		this.renderItems();
 	}
@@ -66,40 +40,11 @@ export class ButtonGroupPanel {
 		this.renderItems();
 	}
 
-	focusNameInput(): void {
-		this.nameInputEl?.win.requestAnimationFrame(() => {
-			this.nameInputEl?.focus();
-			this.nameInputEl?.select();
-		});
-	}
-
 	destroy(): void {
 		this.sortController?.destroy();
 		this.sortController = null;
 		this.contentEl = null;
 		this.listEl = null;
-		this.nameInputEl = null;
-	}
-
-	private createFormRow(
-		parentEl: HTMLElement,
-		name: string,
-		description: string,
-		alignStart = false,
-	): HTMLElement {
-		const rowEl = parentEl.createDiv({
-			cls: [
-				'basic-vault-button-group-form-row',
-				alignStart ? 'is-list' : '',
-			],
-		});
-		const infoEl = rowEl.createDiv({ cls: 'basic-vault-button-group-form-info' });
-		infoEl.createDiv({ cls: 'basic-vault-button-group-form-name', text: name });
-		infoEl.createDiv({
-			cls: 'basic-vault-button-group-form-description',
-			text: description,
-		});
-		return rowEl.createDiv({ cls: 'basic-vault-button-group-form-control' });
 	}
 
 	private renderItems(): void {
@@ -128,16 +73,16 @@ export class ButtonGroupPanel {
 				});
 				infoEl.createDiv({
 					cls: 'basic-vault-button-group-item-description',
-					text: this.getButtonSummary(button),
+					text: describeButton(this.app, button),
 				});
 				const actionsEl = rowEl.createDiv({ cls: 'basic-vault-button-group-item-actions' });
-				this.createIconButton(actionsEl, 'pencil', '编辑按钮', () => {
-					this.options.onEditButton(button, index);
+				this.createIconButton(actionsEl, 'pencil', '编辑按钮', () => this.options.onEditButton(button));
+				this.createIconButton(actionsEl, 'copy', '复制按钮', () => {
+					void copyShortcut(toShortcut(button), rowEl.win);
 				});
 				this.createIconButton(actionsEl, 'trash', '删除按钮', () => {
-					this.group.groupItems.splice(index, 1);
+					this.group.groupItems = this.group.groupItems.filter(item => item !== button);
 					this.renderItems();
-					this.options.onChange();
 				});
 				const handleEl = this.createIconButton(
 					actionsEl,
@@ -154,24 +99,27 @@ export class ButtonGroupPanel {
 			});
 		}
 
-		const addButtonEl = this.listEl.createEl('button', {
+		const controls = this.listEl.createDiv({ cls: 'basic-vault-button-group-controls' });
+		const addButtonEl = controls.createEl('button', {
 			cls: ['clickable-icon', 'basic-vault-button-group-add'],
 			attr: { type: 'button' },
 		});
 		setIcon(addButtonEl, 'plus');
 		addButtonEl.createSpan({ text: '添加按钮' });
 		addButtonEl.addEventListener('click', this.options.onAddButton);
+		this.createIconButton(controls, 'clipboard-paste', '粘贴快捷方式', () => {
+			void pasteShortcut(item => this.paste(item), false, controls.win);
+		});
 
 		if (sortableItems.length > 1) {
 			this.sortController = new PointerSortController({
 				containerEl: itemsEl,
 				items: sortableItems,
 				scrollEl: this.contentEl ?? undefined,
-				onReorder: (sourceIndex, targetIndex) => {
-					const [moved] = this.group.groupItems.splice(sourceIndex, 1);
-					if (!moved) return;
-					this.group.groupItems.splice(targetIndex, 0, moved);
-					this.options.onChange();
+				onReorder: (from, to) => {
+					const items = this.group.groupItems;
+					const [moved] = items.splice(from, 1);
+					items.splice(to, 0, moved);
 				},
 				onSettled: () => this.renderItems(),
 				onError: (error) => console.error('Custom Buttons failed to reorder group buttons:', error),
@@ -194,7 +142,6 @@ export class ButtonGroupPanel {
 				this.group.icon = selectedIcon;
 				this.group.toggleIcon = selectedIcon;
 				this.iconService.update(previewEl, selectedIcon, previousIcon);
-				this.options.onChange();
 			});
 		});
 	}
@@ -215,18 +162,10 @@ export class ButtonGroupPanel {
 		return buttonEl;
 	}
 
-	private getButtonSummary(button: CustomButton): string {
-		switch (button.type) {
-			case 'command': return `命令 - ${this.getCommandDisplayName(button.command)}`;
-			case 'file': return `文件 - ${button.file || '未设置文件'}`;
-			case 'url': return `网址 - ${button.url || '未设置网址'}`;
-		}
-	}
-
-	private getCommandDisplayName(commandId: string): string {
-		if (!commandId) return '未设置命令';
-		return getRegisteredCommands(this.app)
-			.find((command) => command.id === commandId)
-			?.name ?? '未找到命令';
+	private paste(item: ShortcutItem): void {
+		if (item.kind !== 'button') throw new Error('不支持嵌套分组');
+		if (!this.listEl) return;
+		this.group.groupItems.push(fromShortcut(item));
+		this.renderItems();
 	}
 }

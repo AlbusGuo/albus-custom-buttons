@@ -1,0 +1,9 @@
+{
+  "id": "shortcuts/shortcut-actions",
+  "version": "2.0.0",
+  "hashes": {
+    "index.ts": "29c2cf60f487093b4bf865af735b51237298186fdae9d7c355b6686fd431cb86",
+    "model.ts": "baaabb45d7d61dda50321888997005b8a932a98fc5dad8a8100b199d22ef75d7"
+  },
+  "provenance": "根据两个独立插件的现有动作语义独立编写. 不含私有配置、真实内容、图标动画和运行时安装依赖."
+}

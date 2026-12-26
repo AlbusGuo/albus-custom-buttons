@@ -15,9 +15,6 @@ export class ButtonStudioIconService {
 		);
 	}
 
-	clear(): void {
-		this.morphIconManager.clearElements();
-	}
 
 	destroy(): void {
 		this.morphIconManager.destroy();
@@ -55,6 +52,7 @@ export class ButtonStudioIconService {
 				sourceEl,
 				initialIcon,
 			);
+			if (!sourceEl.isConnected) return;
 			if (result.handled) {
 				if (result.icon) onSelect(result.icon);
 				return;
@@ -63,6 +61,9 @@ export class ButtonStudioIconService {
 			console.error('Custom Buttons failed to open the Custom Icons picker:', error);
 		}
 
-		IconSuggestModal.create(this.app, onSelect).open();
+		if (!sourceEl.isConnected) return;
+		IconSuggestModal.create(this.app, icon => {
+			if (sourceEl.isConnected) onSelect(icon);
+		}).open();
 	}
 }

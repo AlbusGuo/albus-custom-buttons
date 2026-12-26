@@ -1,17 +1,13 @@
 import { App, MarkdownView } from 'obsidian';
 import { ButtonItem, CustomButton, NoteToolbarPosition } from '../types';
 import { PointerSortController, PointerSortItem } from './pointerSortController';
+import { makeReorderHandler } from './itemOrder';
 
 type NoteToolbarButtonRenderer = (
 	parentEl: HTMLElement,
 	button: CustomButton,
 	index: number,
 ) => HTMLElement;
-
-type NoteToolbarReorderHandler = (
-	sourceIndex: number,
-	targetIndex: number,
-) => void | Promise<void>;
 
 export class NoteToolbarManager {
 	private readonly containers = new Set<HTMLElement>();
@@ -23,7 +19,7 @@ export class NoteToolbarManager {
 	constructor(
 		private readonly app: App,
 		private readonly renderButton: NoteToolbarButtonRenderer,
-		private readonly onReorder: NoteToolbarReorderHandler,
+		private readonly saveOrder: () => Promise<void>,
 		private readonly onReorderSettled: () => void,
 	) {}
 
@@ -150,9 +146,10 @@ export class NoteToolbarManager {
 				items: sortableItems,
 				scrollEl: toolbarEl,
 				axis: 'horizontal',
-				onReorder: this.onReorder,
+				onReorder: makeReorderHandler(items, this.saveOrder),
 				onSettled: this.onReorderSettled,
 				onError: (error) => {
+					this.onReorderSettled();
 					console.error('Custom Buttons failed to save note toolbar order:', error);
 				},
 			}));

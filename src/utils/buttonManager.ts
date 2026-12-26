@@ -1,8 +1,11 @@
-import { App, ItemView, TFile, WorkspaceLeaf, normalizePath, setIcon, setTooltip } from 'obsidian';
+import { App, ItemView, WorkspaceLeaf, setIcon, setTooltip } from 'obsidian';
 import { ButtonGroupTrigger, CustomButton, ButtonItem, DividerItem } from '../types';
 import { PointerSortController, PointerSortItem } from './pointerSortController';
 import { MorphIconManager } from './morphIconManager';
 import { ButtonGroupMenuManager } from './buttonGroupMenuManager';
+import { ShortcutRuntime } from '../shortcutRuntime';
+import { buttonAction } from './buttonActions';
+import { makeReorderHandler } from './itemOrder';
 
 interface InternalRibbon {
 	ribbonActionsEl?: HTMLElement;
@@ -15,9 +18,6 @@ interface InternalRibbon {
 }
 
 interface InternalApp extends App {
-	commands: {
-		executeCommandById(commandId: string): unknown;
-	};
 	openVaultChooser(): void;
 	openHelp(): void;
 	setting: {
@@ -35,7 +35,7 @@ export class ButtonManager {
 	private pageHeaderButtons = new WeakMap<ItemView, Map<string, HTMLElement>>();
 	private pageHeaderViews = new Set<ItemView>();
 	private ribbonSortController: PointerSortController | null = null;
-	private toggleStates = new Map<string, boolean>();
+	private readonly runtime: ShortcutRuntime;
 	private buttonConfigs = new Map<string, CustomButton>();
 	private morphIconManager: MorphIconManager;
 	private buttonGroupMenuManager: ButtonGroupMenuManager;
@@ -45,17 +45,18 @@ export class ButtonManager {
 
 	constructor(
 		private app: App,
-		private onIconStateChange: (buttonId: string, iconState: boolean) => Promise<void>,
-		private onReorderButtons: (sourceIndex: number, targetIndex: number) => Promise<void>,
+		private onIconStateChange: (button: CustomButton, iconState: boolean) => Promise<boolean>,
+		private readonly saveOrder: () => Promise<void>,
 		private onRibbonReorderSettled: () => void,
 		private waitForSettingsWrites: () => Promise<void>,
 		private getButtonGroupTrigger: () => ButtonGroupTrigger,
 		private renderIntegratedIcon: (element: HTMLElement, iconName: string) => boolean
 	) {
+		this.runtime = new ShortcutRuntime(this.app);
 		this.morphIconManager = new MorphIconManager(this.renderIntegratedIcon);
 		this.buttonGroupMenuManager = new ButtonGroupMenuManager(
 			this.getButtonGroupTrigger,
-			(button) => this.runRibbonAction(() => this.handleButtonClick(button)),
+			(button, source) => this.activateCustomButton(button, source),
 		);
 	}
 
@@ -99,12 +100,11 @@ export class ButtonManager {
 		this.removeButtonsFromAllLeaves();
 		this.ribbonMap.clear();
 		this.buttonElements.clear();
-		this.toggleStates.clear();
 		this.buttonConfigs.clear();
 	}
 
 	/**
-	 * 初始化按钮项 (包含按钮和分割线)
+	 * 初始化按钮项 (包含按钮和分隔线)
 	 */
 	private initLeftRibbonItems(buttonItems: ButtonItem[]) {
 		buttonItems.forEach((item, index) => {
@@ -147,10 +147,7 @@ export class ButtonManager {
 		
 		this.buttonConfigs.set(buttonId, button);
 
-		const savedState = button.kind === 'button' && (button.iconState || false);
-		this.toggleStates.set(buttonId, savedState);
-
-		const initialIcon = savedState ? (button.toggleIcon || button.icon) : button.icon;
+		const initialIcon = this.displayIcon(button);
 		
 		if (area === 'left') {
 			let ribbonButtonEl: HTMLElement | null = null;
@@ -161,7 +158,7 @@ export class ButtonManager {
 				) {
 					return;
 				}
-				return this.activateCustomButton(buttonId, button);
+				if (ribbonButtonEl) return this.activateCustomButton(button, ribbonButtonEl, buttonId);
 			};
 			ribbonButtonEl = this.createRibbonButton(
 				buttonId,
@@ -175,7 +172,7 @@ export class ButtonManager {
 	}
 
 	/**
-	 * 创建分割线
+	 * 创建分隔线
 	 */
 	private createDivider(divider: DividerItem) {
 		const ribbonContainer = this.getRibbonContainer();
@@ -193,10 +190,28 @@ export class ButtonManager {
 	/**
 	 * 处理按钮点击事件
 	 */
-	private async activateCustomButton(buttonId: string, button: CustomButton): Promise<void> {
-		await this.toggleButtonIcon(buttonId);
+	private async activateCustomButton(button: CustomButton, source: HTMLElement, buttonId?: string): Promise<void> {
 		await this.waitForSettingsWrites();
-		await this.handleButtonClick(button);
+		if (this.destroyed || !source.isConnected) return;
+		if (!(await this.runtime.run(buttonAction(button), source))) return;
+
+		const alternate = button.toggleIcon || button.icon;
+		if (this.destroyed || alternate === button.icon) return;
+		await this.waitForSettingsWrites();
+		const previous = this.displayIcon(button);
+		if (!await this.onIconStateChange(button, !button.iconState)) return;
+
+		// A command can unload the plugin, move the button or rebuild the toolbar.
+		// Menu entries pick up their saved state when the menu next opens.
+		if (!buttonId || this.destroyed || this.buttonConfigs.get(buttonId) !== button) return;
+		const next = this.displayIcon(button);
+		for (const element of this.buttonElements.get(buttonId) ?? []) {
+			if (!this.morphIconManager.transition(element, previous, next)) this.setButtonIcon(element, next);
+		}
+	}
+
+	private displayIcon(button: CustomButton): string {
+		return button.kind === 'button' && button.iconState ? (button.toggleIcon || button.icon) : button.icon;
 	}
 
 	syncWorkspaceLayout(
@@ -236,9 +251,7 @@ export class ButtonManager {
 		area: 'note' | 'selection',
 	): HTMLButtonElement {
 		const buttonId = `${area}-${index}`;
-		const iconName = (this.toggleStates.get(buttonId) || false)
-			? (button.toggleIcon || button.icon)
-			: button.icon;
+		const iconName = this.displayIcon(button);
 		const buttonEl = parentEl.createEl('button', {
 			cls: ['clickable-icon', 'basic-vault-content-toolbar-button'],
 			attr: {
@@ -253,7 +266,7 @@ export class ButtonManager {
 		buttonEl.addEventListener('click', (event) => {
 			event.stopPropagation();
 			if (this.buttonGroupMenuManager.openIfPresent(buttonEl, button, area)) return;
-			void this.runRibbonAction(() => this.activateCustomButton(buttonId, button)).catch((error) => {
+			void this.activateCustomButton(button, buttonEl, buttonId).catch((error) => {
 				console.error('Custom Buttons toolbar action failed:', error);
 			});
 		});
@@ -271,65 +284,11 @@ export class ButtonManager {
 		this.morphIconManager.invalidate();
 
 		for (const [buttonId, buttonConfig] of this.buttonConfigs.entries()) {
-			const currentIcon = (this.toggleStates.get(buttonId) || false)
-				? (buttonConfig.toggleIcon || buttonConfig.icon)
-				: buttonConfig.icon;
+			const currentIcon = this.displayIcon(buttonConfig);
 			for (const buttonEl of this.buttonElements.get(buttonId) ?? []) {
 				this.setButtonIcon(buttonEl, currentIcon);
 			}
 		}
-	}
-
-	private async handleButtonClick(button: CustomButton): Promise<void> {
-		switch (button.type) {
-			case 'command':
-				if (button.command) {
-					this.executeCommand(button.command);
-				}
-				break;
-			case 'file':
-				if (button.file) {
-					this.openFile(button.file);
-				}
-				break;
-			case 'url':
-				if (button.url) {
-					this.openUrl(button.url);
-				}
-				break;
-		}
-	}
-
-	/**
-	 * 切换按钮图标
-	 */
-	private async toggleButtonIcon(buttonId: string): Promise<void> {
-		const buttonConfig = this.buttonConfigs.get(buttonId);
-		
-		if (!buttonConfig) return;
-
-		const primaryIcon = buttonConfig.icon;
-		const toggleIcon = buttonConfig.toggleIcon || primaryIcon;
-		if (primaryIcon === toggleIcon) {
-			return;
-		}
-
-		const currentState = this.toggleStates.get(buttonId) || false;
-		const newState = !currentState;
-		this.toggleStates.set(buttonId, newState);
-		const previousIcon = currentState ? toggleIcon : primaryIcon;
-		const newIcon = newState ? toggleIcon : primaryIcon;
-
-		buttonConfig.iconState = newState;
-		const saveState = this.onIconStateChange(buttonId, newState);
-
-		for (const buttonEl of this.buttonElements.get(buttonId) ?? []) {
-			if (!this.morphIconManager.transition(buttonEl, previousIcon, newIcon)) {
-				this.setButtonIcon(buttonEl, newIcon);
-			}
-		}
-
-		await saveState;
 	}
 
 	/**
@@ -360,30 +319,6 @@ export class ButtonManager {
 			cls: 'basic-vault-toolbar-accessible-label',
 			text: label,
 		});
-	}
-
-	/**
-	 * 打开文件
-	 */
-	private openFile(filePath: string) {
-		const file = this.app.vault.getAbstractFileByPath(normalizePath(filePath));
-		if (file instanceof TFile) {
-			const leaf = this.app.workspace.getLeaf('tab');
-			void leaf.openFile(file);
-		}
-	}
-
-	private openUrl(url: string) {
-		try {
-			const parsedUrl = new URL(url);
-			if (!['http:', 'https:', 'mailto:', 'obsidian:'].includes(parsedUrl.protocol)) {
-				return;
-			}
-
-			window.open(parsedUrl.toString(), '_blank', 'noopener,noreferrer');
-		} catch {
-			// 无效网址不执行任何操作.
-		}
 	}
 
 	/**
@@ -511,15 +446,13 @@ export class ButtonManager {
 				return;
 			}
 
-			const iconName = (this.toggleStates.get(buttonId) || false)
-				? (item.toggleIcon || item.icon)
-				: item.icon;
+			const iconName = this.displayIcon(item);
 
 			let actionEl: HTMLElement;
 			actionEl = view.addAction('help-circle', item.tooltip, () => {
 				if (activateLeaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
 				if (this.buttonGroupMenuManager.openIfPresent(actionEl, item, 'header')) return;
-				return this.activateCustomButton(buttonId, item);
+				return this.activateCustomButton(item, actionEl, buttonId);
 			});
 
 			actionEl.addClass('basic-vault-page-header-button');
@@ -604,23 +537,13 @@ export class ButtonManager {
 			containerEl: ribbonContainer,
 			items: sortableItems,
 			scrollEl: ribbonContainer,
-			onReorder: this.onReorderButtons,
+			onReorder: makeReorderHandler(buttonItems, this.saveOrder),
 			onSettled: this.onRibbonReorderSettled,
 			onError: (error) => {
+				this.onRibbonReorderSettled();
 				console.error('Custom Buttons failed to save ribbon order:', error);
 			},
 		});
-	}
-
-	/**
-	 * 执行命令
-	 */
-	private executeCommand(commandId: string) {
-		try {
-			this.internalApp.commands.executeCommandById(commandId);
-		} catch {
-			// 命令执行失败, 静默失败
-		}
 	}
 
 	/**
@@ -675,6 +598,7 @@ export class ButtonManager {
 	 */
 	destroy() {
 		this.destroyed = true;
+		this.runtime.destroy();
 		this.cancelScheduledAnimationFrames();
 		this.clearAllButtons();
 		this.buttonGroupMenuManager.destroy();

@@ -21,7 +21,8 @@ const artifacts = release('albus-custom-buttons', {
 	// Stylesheets are inlined outside esbuild's dependency graph.
 	watch: prod ? [] : readdirSync('src/Styles')
 		.filter(name => name.endsWith('.css'))
-		.map(name => 'src/Styles/' + name),
+		.map(name => 'src/Styles/' + name)
+		.concat('src/reusable/form-modal/component.css'),
 });
 
 const context = await esbuild.context({

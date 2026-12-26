@@ -62,7 +62,7 @@ export function createButtonGroup(): CustomButton {
 }
 
 /**
- * 创建新的分割线
+ * 创建新的分隔线
  */
 export function createDivider(): DividerItem {
 	return {
@@ -119,6 +119,8 @@ function validateAndCleanSettings(settings: RibbonVaultButtonsSettings): RibbonV
 				case 'command':
 				case 'file':
 				case 'url':
+				case 'local-file':
+				case 'local-folder':
 					return rawType;
 				case 'command-group':
 				case 'button-group':
@@ -147,6 +149,12 @@ function validateAndCleanSettings(settings: RibbonVaultButtonsSettings): RibbonV
 				: typeof candidate.command === 'string' ? candidate.command : '',
 			file: typeof candidate.file === 'string' ? candidate.file : '',
 			url: typeof candidate.url === 'string' ? candidate.url : '',
+			commandName: typeof candidate.commandName === 'string' ? candidate.commandName : undefined,
+			openMode: candidate.openMode === 'current' || candidate.openMode === 'window'
+				? candidate.openMode : 'tab',
+			localFile: typeof candidate.localFile === 'string' ? candidate.localFile : undefined,
+			localFolder: typeof candidate.localFolder === 'string' ? candidate.localFolder : undefined,
+			htmlMode: candidate.htmlMode === 'system' ? 'system' : 'viewer',
 			groupItems: [],
 		};
 		const rawGroupItems = normalizedKind === 'group' ? candidate.groupItems : [];

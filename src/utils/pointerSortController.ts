@@ -1,3 +1,5 @@
+import { Notice } from 'obsidian';
+
 export interface PointerSortItem {
 	key: string;
 	element: HTMLElement;
@@ -114,7 +116,7 @@ export class PointerSortController {
 		);
 		const sourceItem = this.options.items[sourceIndex];
 		const actualSourceIndex = items.indexOf(sourceItem);
-		if (!sourceItem || actualSourceIndex < 0 || items.length < 2) return;
+		if (!sourceItem || actualSourceIndex < 0 || items.length < 2 || items.length !== this.options.items.length) return;
 
 		const lastItem = items[items.length - 1];
 		this.state = {
@@ -149,6 +151,7 @@ export class PointerSortController {
 			signal,
 		});
 		ownerDocument.addEventListener("keydown", this.handleKeyDown, { signal });
+		this.win.addEventListener("blur", () => this.cancelDrag(), { signal });
 
 		if (event.pointerType === "touch") {
 			this.activationTimer = this.win.setTimeout(() => {
@@ -326,20 +329,20 @@ export class PointerSortController {
 		this.commitPending = didReorder;
 		const commit = didReorder
 			? this.commitReorder(state.sourceIndex, state.currentIndex)
-			: Promise.resolve();
+			: Promise.resolve(false);
 
 		this.settleTimer = this.win.setTimeout(() => {
 			this.settleTimer = null;
-			if (didReorder) this.reorderElements(reorderedItems, state.endAnchor);
-			this.clearVisualState(state.items);
-			this.state = null;
-
-			if (didReorder) {
-				void commit.then(() => {
-					this.commitPending = false;
-					this.options.onSettled?.();
-				});
-			}
+			void commit.then((saved) => {
+				if (this.state !== state || this.lifetimeAbort.signal.aborted) return;
+				if (saved && state.items.every(item => item.element.parentElement === this.options.containerEl)) {
+					this.reorderElements(reorderedItems, state.endAnchor);
+				}
+				this.clearVisualState(state.items);
+				this.state = null;
+				this.commitPending = false;
+				if (didReorder) this.options.onSettled?.();
+			});
 		}, SETTLE_DURATION);
 	}
 
@@ -372,11 +375,14 @@ export class PointerSortController {
 		this.state = null;
 	}
 
-	private async commitReorder(sourceIndex: number, targetIndex: number): Promise<void> {
+	private async commitReorder(sourceIndex: number, targetIndex: number): Promise<boolean> {
 		try {
 			await this.options.onReorder(sourceIndex, targetIndex);
+			return true;
 		} catch (error) {
+			new Notice('未能保存排序, 已恢复当前列表');
 			this.options.onError?.(error);
+			return false;
 		}
 	}
 
